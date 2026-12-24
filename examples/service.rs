@@ -5,11 +5,20 @@
  * When run as a service (i.e. using the `example-service-test.ps1` script from the repo root),
  *     it will write out "service ran at time: $UNIXTIME" to C:\Windows\Temp\test.txt
  */
+#[cfg(windows)]
 use std::error::Error;
+#[cfg(windows)]
 use windows_service_detector::is_running_as_windows_service;
 
+#[cfg(windows)]
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
+#[cfg(not(windows))]
+fn main() {
+    eprintln!("this example only runs on Windows");
+}
+
+#[cfg(windows)]
 fn main() -> Result<()> {
     if is_running_as_windows_service()? {
         service_stub::run()?;

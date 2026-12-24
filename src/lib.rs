@@ -100,7 +100,8 @@ pub fn is_running_as_windows_service() -> Result<bool> {
     Ok(false)
 }
 
-#[cfg(test)]
+// The test calls Windows APIs, so it can only link and run on Windows.
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 
