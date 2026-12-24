@@ -20,7 +20,6 @@
 use std::mem::size_of;
 use std::os::raw::c_void;
 use windows::core::Result;
-use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::Foundation::STATUS_BUFFER_TOO_SMALL;
 use windows::Win32::Foundation::STATUS_INFO_LENGTH_MISMATCH;
 use windows::Win32::System::Threading::GetCurrentProcess;
@@ -33,6 +32,7 @@ use windows::Win32::System::WindowsProgramming::SYSTEM_PROCESS_INFORMATION;
 
 fn get_current_process_parent_id() -> Result<usize> {
     unsafe {
+        // GetCurrentProcess returns a pseudo-handle. It does not need to be closed.
         let phdl = GetCurrentProcess();
         let mut pinfo = PROCESS_BASIC_INFORMATION::default();
         let mut pinfosz: u32 = 0;
@@ -43,7 +43,6 @@ fn get_current_process_parent_id() -> Result<usize> {
             size_of::<PROCESS_BASIC_INFORMATION>() as u32,
             &mut pinfosz,
         );
-        CloseHandle(phdl);
         match res {
             Ok(_) => Ok(pinfo.InheritedFromUniqueProcessId),
             Err(e) => Err(e),
