@@ -50,43 +50,64 @@ fn get_current_process_parent_id() -> Result<usize> {
     }
 }
 
+/// The most calls to `NtQuerySystemInformation` before the query fails.
+const MAX_QUERY_ATTEMPTS: usize = 8;
+
+/// Extra buffer space for processes that start between two calls.
+const QUERY_SLACK_BYTES: usize = 64 * 1024;
+
+/// Get the system process list.
+///
+/// Returns the buffer and the number of valid bytes in it. The buffer has
+/// `u64` elements, so it has the 8-byte alignment that
+/// `SYSTEM_PROCESS_INFORMATION` needs.
+fn query_process_list() -> Result<(Vec<u64>, usize)> {
+    let mut buf: Vec<u64> = Vec::new();
+    for _ in 0..MAX_QUERY_ATTEMPTS {
+        let buf_bytes = u32::try_from(buf.len() * size_of::<u64>()).unwrap_or(u32::MAX);
+        let mut return_len: u32 = 0;
+        let res = unsafe {
+            NtQuerySystemInformation(
+                SystemProcessInformation,
+                buf.as_mut_ptr() as *mut c_void,
+                buf_bytes,
+                &mut return_len,
+            )
+        };
+        match res {
+            Ok(()) => {
+                let len = (return_len as usize).min(buf_bytes as usize);
+                if len == 0 {
+                    return Err(STATUS_BUFFER_TOO_SMALL.into());
+                }
+                return Ok((buf, len));
+            }
+            Err(e)
+                if e.code() == STATUS_INFO_LENGTH_MISMATCH.into()
+                    || e.code() == STATUS_BUFFER_TOO_SMALL.into() =>
+            {
+                // The process list can grow before the next call, so add slack.
+                // Grow to at least double the size so that each retry makes progress.
+                let needed = (return_len as usize).max(buf_bytes as usize * 2) + QUERY_SLACK_BYTES;
+                buf = vec![0u64; needed.div_ceil(size_of::<u64>())];
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Err(STATUS_INFO_LENGTH_MISMATCH.into())
+}
+
 /// Return whether the current process is running as a Windows Service
 pub fn is_running_as_windows_service() -> Result<bool> {
     let ppid = get_current_process_parent_id()?;
-    let mut sys_procs_buf: Vec<u8> = Vec::new();
-    let mut return_len: u32 = 0;
-
-    // first pass is with zero-size buffer, return_len contains required buffer size
-    // second pass actually gets process data
-    for _ in 0..2 {
-        unsafe {
-            match NtQuerySystemInformation(
-                SystemProcessInformation,
-                sys_procs_buf.as_mut_ptr() as *mut c_void,
-                sys_procs_buf.len() as u32,
-                &mut return_len,
-            ) {
-                Ok(()) => break,
-                Err(e) => {
-                    if e.code() == STATUS_INFO_LENGTH_MISMATCH.into() {
-                        sys_procs_buf.resize(return_len as usize, 0);
-                    } else {
-                        return Err(e);
-                    }
-                }
-            }
-        }
-    }
-
-    if return_len == 0 {
-        STATUS_BUFFER_TOO_SMALL.ok()?;
-    }
+    let (sys_procs_buf, sys_procs_len) = query_process_list()?;
 
     unsafe {
-        let mut ptr = sys_procs_buf.as_mut_ptr();
+        let base = sys_procs_buf.as_ptr() as *const u8;
+        let mut ptr = base;
         let mut count = 0;
-        while ptr < sys_procs_buf.as_mut_ptr().add(sys_procs_buf.len()) && count < 1024 {
-            let proc = (ptr as *mut SYSTEM_PROCESS_INFORMATION).as_ref().unwrap();
+        while ptr < base.add(sys_procs_len) && count < 1024 {
+            let proc = &*(ptr as *const SYSTEM_PROCESS_INFORMATION);
             if proc.UniqueProcessId.0 as usize == ppid {
                 let proc_name = if proc.ImageName.Buffer.is_null() {
                     "<null>".to_owned()
