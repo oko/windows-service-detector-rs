@@ -2,13 +2,21 @@
 
 A Rust crate that provides Windows Service runtime environment detection.
 
-See the [documentation](https://docs.rs/windows-service-detector/latest/windows_service_detector/) library documentation.
+See the [library documentation](https://docs.rs/windows-service-detector) on docs.rs.
+
+## Platform Support
+
+This crate supports Windows only.
+
+On other targets the crate compiles, because the `windows` crate compiles there.
+But a binary that calls `is_running_as_windows_service` fails to link, because the Windows APIs are not available.
+If your program also builds for other platforms, put the call behind `#[cfg(windows)]`.
 
 ## Usage
 
 See the provided example in `examples/service.rs` for a fully functional example.
 
-TL;DR, in your `main.rs` you should do something like:
+In your `main.rs`, do something like this:
 
 ```rust
 use windows_service_detector::is_running_as_windows_service;
