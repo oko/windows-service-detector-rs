@@ -39,7 +39,7 @@ fn get_current_process_parent_id() -> Result<usize> {
         CloseHandle(phdl);
         match res {
             Ok(_) => Ok(pinfo.InheritedFromUniqueProcessId),
-            Err(e) => Err(e.into()),
+            Err(e) => Err(e),
         }
     }
 }
@@ -56,7 +56,7 @@ pub fn is_running_as_windows_service() -> Result<bool> {
         unsafe {
             match NtQuerySystemInformation(
                 SystemProcessInformation,
-                (&mut sys_procs_buf).as_mut_ptr() as *mut c_void,
+                sys_procs_buf.as_mut_ptr() as *mut c_void,
                 sys_procs_buf.len() as u32,
                 &mut return_len,
             ) {
@@ -65,7 +65,7 @@ pub fn is_running_as_windows_service() -> Result<bool> {
                     if e.code() == STATUS_INFO_LENGTH_MISMATCH.into() {
                         sys_procs_buf.resize(return_len as usize, 0);
                     } else {
-                        return Err(e.into());
+                        return Err(e);
                     }
                 }
             }
