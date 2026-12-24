@@ -9,6 +9,13 @@
 //!
 //! * <https://cs.opensource.google/go/x/sys/+/refs/tags/v0.9.0:windows/svc/security.go;l=69>
 //! * <https://github.com/dotnet/extensions/blob/f4066026ca06984b07e90e61a6390ac38152ba93/src/Hosting/WindowsServices/src/WindowsServiceHelpers.cs#L26-L31>
+//!
+//! # Platform support
+//!
+//! This crate supports Windows only. On other targets the crate compiles, but
+//! a binary that calls `is_running_as_windows_service` fails to link because
+//! the Windows APIs are not available. Put the call behind `#[cfg(windows)]`
+//! if your program also builds for other platforms.
 #![warn(missing_docs)]
 use std::mem::size_of;
 use std::os::raw::c_void;
